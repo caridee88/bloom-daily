@@ -26,8 +26,8 @@ const bloomStats = (() => {
   const completionCount = (keys, id) => keys.filter(key => Boolean(days[key]?.[id])).length;
   const first = recorded[0];
   const currentKeys = current.map(day => day.key);
-  const savedTaxi = completionCount(currentKeys, 'taxi') * SAVING_PER_DAY.taxi;
-  const savedTea = completionCount(currentKeys, 'tea') * SAVING_PER_DAY.tea;
+  const taxiCount = completionCount(currentKeys, 'taxi');
+  const teaCount = completionCount(currentKeys, 'tea');
   const enoughRecords = keys => keys.filter(key => recorded.includes(key)).length >= 2;
   let change = null;
   if (enoughRecords(currentKeys) && enoughRecords(previous)) {
@@ -39,7 +39,7 @@ const bloomStats = (() => {
     }
    }
   }
-  return {week, first, total:recorded.length, savedTaxi, savedTea, change};
+  return {week, first, total:recorded.length, taxiCount, teaCount, change};
  }
 
  function metric(label, value, note) {
@@ -85,7 +85,7 @@ const bloomStats = (() => {
    ? result.first.replace(/^(\d{4})-(\d{2})-(\d{2})$/, (_, y, m, d) => `首次打卡　${y} 年 ${Number(m)} 月 ${Number(d)} 日`)
    : '還沒有打卡紀錄';
   const money = value => 'NT$' + new Intl.NumberFormat('zh-TW').format(value);
-  const savingsNote = `沒搭計程車 ${money(result.savedTaxi)} · 沒買手搖 ${money(result.savedTea)}`;
+  const savingsNote = `沒搭計程車 ${result.taxiCount} 次 · 沒買手搖 ${result.teaCount} 次`;
   const {change} = result;
   const observation = change
    ? '<section class="card stats-rhythm"><h3>本週觀察</h3><p class="stats-note">「'+escape(change.name)+'」打卡比上週同期'+(change.difference > 0 ? '多' : '少')+' '+Math.abs(change.difference)+' 天。</p></section>'
@@ -95,7 +95,7 @@ const bloomStats = (() => {
    <h2>統計</h2>
    <p class="stats-period">本週　${shortDate(result.week[0])}–${shortDate(result.week[6])}</p>
    ${metric('累積打卡天數', `${result.total} 天`, firstDate)}
-   ${metric('本週預估省下', money(result.savedTaxi + result.savedTea), savingsNote)}
+   ${metric('本週預估省下', money(result.taxiCount * SAVING_PER_DAY.taxi + result.teaCount * SAVING_PER_DAY.tea), savingsNote)}
    ${observation}
    ${rhythm(result.week, days, habits, escape)}
    <details class="card stats-backup">
