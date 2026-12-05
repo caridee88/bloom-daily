@@ -37,17 +37,51 @@ nav button b{display:block;font-size:24px;margin-bottom:2px;opacity:.55}
 nav button.on{color:#5a5470;background:none}
 nav button.on b{opacity:1}
 nav button.on::after{content:"";display:block;width:6px;height:6px;border-radius:50%;background:#f7b09a;margin:4px auto 0}
+.shelf-note{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.shelf-book-title{overflow-wrap:anywhere}
+.shelf-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.shelf-actions button{min-height:44px}
+.shelf-actions .shelf-delete{color:#853940;background:#fff6f5;box-shadow:none;border:1px solid #edc6c4}
+.quote-favs h3{margin:0 0 5px}
+.quote-favs .sm,.quote-example{line-height:1.5}
+.quote-fav{background:#fffdf9;border:1px solid var(--lav);border-radius:14px;margin-top:8px;overflow:hidden}
+.quote-fav summary{min-height:48px;padding:10px 12px;display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;line-height:1.65;overflow-wrap:anywhere}
+.quote-fav summary::-webkit-details-marker{display:none}
+.quote-fav summary:focus-visible{outline:2px solid #8d74a8;outline-offset:-3px;border-radius:14px}
+.quote-fav .chev{flex:0 0 8px;width:8px;height:8px;border-right:2px solid #765e86;border-bottom:2px solid #765e86;transform:rotate(-45deg);margin-left:auto;margin-right:3px}
+.quote-fav[open] .chev{transform:rotate(45deg) translateY(-2px)}
+.quote-fav-body{padding:0 12px 12px}
+.quote-fav-body p{margin:8px 0}
+.quote-fav-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.quote-fav-actions button{min-height:44px;padding-inline:11px}
+.quote-fav-actions .quote-remove{color:#853940;background:#fff6f5;box-shadow:none;border:1px solid #edc6c4}
+.quote-ja .kana{font-size:.87em;color:#67547e;white-space:nowrap}
 /* 小卡商店 */
 </style>
 <link rel="stylesheet" href="./card-shop/shop.css">
 <link rel="stylesheet" href="./stats/stats.css">
-</head><body>
+<style>
+.world-collections h3{margin:0 0 5px;font-size:18px}
+.world-collections .world-hint{margin:0 0 12px;font-size:14px}
+.world-country{background:#fffdf9;border:1px solid var(--lav);border-radius:14px;margin-top:8px;overflow:hidden}
+.world-country summary{display:flex;align-items:center;min-height:48px;gap:8px;padding:0 12px;list-style:none;cursor:pointer;color:var(--ink)}
+.world-country summary::-webkit-details-marker{display:none}
+.world-country summary:focus-visible{outline:2px solid #8d74a8;outline-offset:-3px;border-radius:14px}
+.world-country .country-count{font-size:14px;color:#62546b}
+.world-country .chev{width:8px;height:8px;border-right:2px solid #765e86;border-bottom:2px solid #765e86;transform:rotate(-45deg);margin-left:auto;margin-right:3px}
+.world-country[open] .chev{transform:rotate(45deg) translateY(-2px)}
+.world-cards{padding:0 12px 4px}
+.world-item{display:grid;grid-template-columns:minmax(48px,72px) 1fr auto;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #e9dfec}
+.world-item b{font-size:14px;overflow-wrap:anywhere;line-height:1.4}
+.world-item button{min-width:52px;min-height:44px;padding:7px 9px;font-size:14px}
+</style></head><body>
 <div id="app"></div>
 <nav><div id="nav"></div></nav>
 <script src="./card-shop/cards.js"></script>
 <script src="./card-shop/shop.js"></script>
 <script src="./stats/stats.js"></script>
 <script src="./quotes.js"></script>
+<script src="./quote-readings.js"></script>
 <script src="./world-places.js"></script>
 <script>
 window.onerror=function(m,s,l){document.getElementById('app').innerHTML='<pre style="padding:20px;white-space:pre-wrap;color:red">錯誤：'+m+' (行 '+l+')</pre>'};
@@ -84,7 +118,7 @@ const rd=k=>S.days[k||key()]||{};
 const wr=()=>S.days[key()]||(S.days[key()]={});
 const count=k=>HABITS.filter(h=>rd(k)[h.id]).length;
 const xp=k=>HABITS.filter(h=>rd(k)[h.id]).reduce((a,h)=>a+h.xp,0);
-let tab='today',open=null,newBook=false,shelf='reading',finishing=null,slow=false;
+let tab='today',open=null,newBook=false,shelf='reading',finishing=null,editingNote=null,slow=false;
 
 function render(){
  const T=[['today','♡','今日'],['stats','▥','統計'],['quote','💌','話語'],['world','🌍','世界'],['shelf','📚','書櫃'],['shop','🐾','小卡商店']];
@@ -161,20 +195,46 @@ function vStats(){
 }
 
 /* ---------- 話語 ---------- */
+let quoteOpen=new Set();
 function speak(txt,lang,cb){const u=new SpeechSynthesisUtterance(txt);u.lang=lang;u.rate=slow?0.6:0.9;if(cb)u.onend=cb;speechSynthesis.speak(u)}
+function playQuote(i,lang){
+ const q=QUOTES[i];
+ if(!q||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+ speechSynthesis.cancel();
+ if(lang==='en')speak(q.en,'en-US');
+ else if(lang==='ja')speak(q.ja,'ja-JP');
+ else if(lang==='both')speak(q.en,'en-US',()=>speak(q.ja,'ja-JP'));
+}
+function quoteJapanese(i){
+ const raw=(typeof BLOOM_QUOTE_READINGS!=='undefined'&&BLOOM_QUOTE_READINGS[i])||QUOTES[i].ja;
+ return '<span class="quote-ja" lang="ja">'+esc(raw).replace(/（([ぁ-ゖー]+)）/g,'<span class="kana">（$1）</span>')+'</span>';
+}
 function vQuote(){
  if(count()<2)return '<h2>💌 話語</h2><div class="card c">🔒 今日完成 2 項習慣就能解鎖<br>目前 '+count()+' / 7</div>';
  const q=QUOTES[S.lastQ];
  let html='<h2>💌 話語</h2><div class="card c">';
  if(q){
-  html+='<p style="font-size:18px">'+esc(q.zh)+'</p><p>'+esc(q.en)+'</p><p>'+esc(q.ja)+'</p>'
+  html+='<p style="font-size:18px">'+esc(q.zh)+'</p><p lang="en">'+esc(q.en)+'</p><p>'+quoteJapanese(S.lastQ)+'</p>'
   +'<button data-a="say" data-v="en">🔊 英文</button> <button data-a="say" data-v="ja">🔊 日文</button> <button data-a="say" data-v="both">英→日</button>'
-  +'<p><button data-a="slow" class="'+(slow?'main':'')+'">🐢 慢速</button> <button data-a="fav">'+(S.favQ.includes(S.lastQ)?'❤️ 已收藏':'🤍 收藏')+'</button></p>';
+  +'<p><button data-a="slow" class="'+(slow?'main':'')+'" aria-pressed="'+slow+'">🐢 慢速</button> <button data-a="fav">'+(S.favQ.includes(S.lastQ)?'❤️ 已收藏':'🤍 收藏')+'</button></p>';
  }else html+='<p>抽一句今天的話語吧</p>';
  html+='<button class="main" data-a="drawq">'+(q?'再抽一句':'抽一句')+'</button></div>';
- const favorites=S.favQ.map(i=>QUOTES[i]).filter(Boolean);
- if(favorites.length)html+='<div class="card"><b>我的收藏</b>'+favorites.map(q=>'<p>'+esc(q.zh)+'<br><span class="sm">'+esc(q.en)+'</span></p>').join('')+'</div>';
- return html;
+ const openCards=document.querySelectorAll('.quote-fav');
+ if(openCards.length)quoteOpen=new Set(Array.from(openCards).filter(d=>d.open).map(d=>Number(d.dataset.quote)));
+ const favorites=S.favQ.slice().reverse().filter(i=>Number.isInteger(i)&&QUOTES[i]);
+ html+='<section class="card quote-favs" aria-labelledby="quote-favorites"><h3 id="quote-favorites" tabindex="-1">我的收藏</h3>';
+ if(!favorites.length)return html+'<p class="sm">喜歡的話語收藏後，就會出現在這裡。</p></section>';
+ html+='<p class="sm">最新收藏在上面，點一句就能複習。</p>';
+ favorites.forEach(i=>{
+  const f=QUOTES[i];
+  html+='<details class="quote-fav" data-quote="'+i+'"'+(quoteOpen.has(i)?' open':'')+'>'
+   +'<summary>'+quoteJapanese(i)+'<span class="chev" aria-hidden="true"></span></summary>'
+   +'<div class="quote-fav-body"><p lang="en">'+esc(f.en)+'</p><p>'+esc(f.zh)+'</p>'
+   +'<div class="quote-fav-actions"><button data-a="fav-en" data-v="'+i+'">🔊 英文</button>'
+   +'<button data-a="fav-ja" data-v="'+i+'">🔊 日文</button>'
+   +'<button class="quote-remove" data-a="remove-quote" data-v="'+i+'">取消收藏</button></div></div></details>';
+ });
+ return html+'</section>';
 }
 
 /* ---------- 世界 ---------- */
@@ -204,12 +264,21 @@ function vShelf(){
  const list=S.books.filter(b=>b.status==shelf);
  let html='<h2>📚 書櫃</h2><div class="c"><button class="'+(shelf=='reading'?'main':'')+'" data-a="shelf" data-v="reading">閱讀中</button> <button class="'+(shelf=='done'?'main':'')+'" data-a="shelf" data-v="done">已讀完</button></div><br>';
  if(!list.length)return html+'<div class="card c sm">還沒有書。到「今日 → 看書」輸入新書名即可加入。</div>';
- list.forEach(b=>{
-  html+='<div class="card"><b>'+esc(b.title)+'</b>';
+ S.books.forEach((b,i)=>{
+  if(b.status!==shelf)return;
+  html+='<div class="card"><b class="shelf-book-title">'+esc(b.title)+'</b>';
   if(shelf=='reading'){
    if(finishing==b.title)html+='<textarea id="note" rows="4" placeholder="最有感觸的一件事"></textarea><button class="main" data-a="finish" data-v="'+esc(b.title)+'">完成閱讀並收藏</button>';
    else html+='<p><button data-a="fin" data-v="'+esc(b.title)+'">♡ 我讀完這本書了</button></p>';
-  }else html+='<p class="sm">'+esc(b.note||'（沒有留下心得）')+'</p>';
+  }else if(editingNote===i){
+   html+='<textarea id="shelf-note-edit" rows="4" aria-label="閱讀心得" placeholder="最有感觸的一件事">'+esc(b.note||'')+'</textarea>'
+    +'<div class="shelf-actions"><button class="main" data-a="save-note" data-v="'+i+'">儲存心得</button>'
+    +'<button data-a="cancel-note" data-v="'+i+'">取消</button></div>';
+  }else{
+   html+='<p class="sm shelf-note">'+esc(b.note||'（沒有留下心得）')+'</p>'
+    +'<div class="shelf-actions"><button data-a="edit-note" data-v="'+i+'">編輯心得</button>'
+    +'<button class="shelf-delete" data-a="delete-book" data-v="'+i+'">刪除這本書</button></div>';
+  }
   html+='</div>';
  });
  return html;
@@ -218,9 +287,9 @@ function vShelf(){
 /* ---------- 事件 ---------- */
 document.addEventListener('click',function(e){
  const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,v=el.dataset.v;
- if(a==='draw2'||a==='view2'||a==='more2')return;
+ if(a==='draw2'||a==='view2')return;
  if(a=='tab'){
-  if(tab!==v){scrollTo(0,0);cardShop.resetSelection()}
+  if(tab!==v){scrollTo(0,0);cardShop.resetSelection();editingNote=null}
   tab=v;
  }
  else if(a.startsWith('shop-'))return cardShop.handleAction(a,v);
@@ -228,12 +297,49 @@ document.addEventListener('click',function(e){
  else if(a=='toggle'){const d=wr();if(d[v])delete d[v];else d[v]={};save()}
  else if(a=='save')return saveHabit(v);
  else if(a=='newbook'){newBook=true}else if(a=='oldbook'){newBook=false}
- else if(a=='drawq'){S.lastQ=Math.floor(Math.random()*QUOTES.length);save()}
- else if(a=='fav'){const i=S.favQ.indexOf(S.lastQ);i<0?S.favQ.push(S.lastQ):S.favQ.splice(i,1);save()}
- else if(a=='slow'){slow=!slow}
- else if(a=='say'){const q=QUOTES[S.lastQ];speechSynthesis.cancel();
-  if(v=='en')speak(q.en,'en-US');else if(v=='ja')speak(q.ja,'ja-JP');else speak(q.en,'en-US',function(){speak(q.ja,'ja-JP')});return}
- else if(a=='shelf'){shelf=v;finishing=null}
+ else if(a==='drawq'){
+  const previous=S.lastQ,choices=QUOTES.map((_,i)=>i).filter(i=>i!==previous);
+  S.lastQ=choices[Math.floor(Math.random()*choices.length)];save();
+ }
+ else if(a==='fav'){
+  if(!QUOTES[S.lastQ])return;
+  const i=S.favQ.indexOf(S.lastQ);i<0?S.favQ.push(S.lastQ):S.favQ.splice(i,1);save();
+ }
+ else if(a==='slow'){slow=!slow}
+ else if(a==='say')return playQuote(S.lastQ,v);
+ else if(a==='fav-en'||a==='fav-ja')return playQuote(Number(v),a.slice(4));
+ else if(a==='remove-quote'){
+  const i=S.favQ.indexOf(Number(v));if(i<0)return;
+  const next={...S,favQ:S.favQ.filter((_,j)=>j!==i)};
+  if(!save(next)){alert('取消收藏未儲存，請再試一次。');return}
+  S=next;render();$('#quote-favorites').focus();return;
+ }
+ else if(a=='shelf'){shelf=v;finishing=null;editingNote=null}
+ else if(a==='edit-note'||a==='cancel-note'||a==='save-note'||a==='delete-book'){
+  const i=Number(v),b=S.books[i];
+  if(tab!=='shelf'||shelf!=='done'||!Number.isInteger(i)||!b||b.status!=='done')return;
+  if(a==='edit-note'){
+   editingNote=i;render();$('#shelf-note-edit').focus();return;
+  }
+  if(a!=='cancel-note'){
+   const books=S.books.slice();
+   if(a==='save-note'){
+    const field=$('#shelf-note-edit');
+    if(editingNote!==i||!field)return;
+    books[i]={...b,note:field.value.trim()};
+   }else{
+    if(!confirm('要刪除「'+b.title+'」嗎？這本書的心得也會移除，已有的打卡與喵幣不受影響。'))return;
+    books.splice(i,1);
+   }
+   const next={...S,books};
+   if(!save(next)){alert('儲存失敗，原本的書櫃資料未變更。');return}
+   S=next;
+  }
+  editingNote=null;render();
+  const focus=a==='delete-book' ? $('[data-a="shelf"][data-v="done"]') : $('[data-a="edit-note"][data-v="'+i+'"]');
+  if(focus)focus.focus();
+  return;
+ }
  else if(a=='fin'){finishing=v}
  else if(a=='finish'){const b=S.books.find(b=>b.title==v);b.status='done';b.note=document.querySelector('#note').value.trim();b.doneOn=key();finishing=null;save()}
  else if(a=='export'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));l.download='bloom-backup-'+key()+'.json';l.click();return}
@@ -294,7 +400,7 @@ if (typeof BLOOM_WORLD_EXTRA_PLACES !== "undefined") PLACES.push(...BLOOM_WORLD_
 (function(){
 var W0={santorini:'Santorini',fushimi:'Fushimi Inari-taisha',machu:'Machu Picchu',louise:'Lake Louise (Alberta)',petra:'Petra'};
 
-var landPath='',landState=0,WK={},showN=30;
+var landPath='',landState=0,WK={},countryOpen=new Set();
 function wikiOf(p){return p.wiki||W0[p.id]||p.name}
 
 function loadLand(){
@@ -452,12 +558,26 @@ vWorld=function(){
  if(cur)h+=placeCard(cur);
  h+='<div class="card"><b>我的世界足跡地圖</b><div style="margin-top:8px">'+mapSvg(col,false,3)+'</div>'
   +'<p class="sm c">已探索 '+col.length+' 個景點 · '+new Set(col.map(function(p){return p.country})).size+' 個國家／地區<br>「點亮」代表在 App 抽到，不代表實際到訪</p></div>';
- col.slice().reverse().slice(0,showN).forEach(function(p){
-  h+='<div class="card" style="padding:12px"><div class="row"><div style="flex:none;width:96px">'+mapSvg([p],true,3)+'</div>'
-   +'<div style="flex:1;min-width:0"><b>'+esc(p.name)+'</b><div class="sm">'+esc(p.country)+'</div></div>'
-   +'<button data-a="view2" data-v="'+p.id+'">重讀</button></div></div>';
+ var lastGroups=document.querySelectorAll('#world-collections .world-country');
+ if(lastGroups.length)countryOpen=new Set(Array.from(lastGroups).filter(d=>d.open).map(d=>d.dataset.country));
+ var groups=new Map();
+ col.slice().reverse().forEach(function(p){
+  if(!groups.has(p.country))groups.set(p.country,[]);
+  groups.get(p.country).push(p);
  });
- if(col.length>showN)h+='<div class="c"><button data-a="more2">顯示更多</button></div>';
+ h+='<section id="world-collections" class="card world-collections" aria-labelledby="world-collection-title">'
+  +'<h3 id="world-collection-title">我的收藏</h3>'
+  +'<p class="world-hint">點國家名稱，展開已探索的景點。</p>';
+ if(!groups.size)h+='<p>抽到的景點會收藏在這裡。</p>';
+ groups.forEach(function(places,country){
+  h+='<details class="world-country" data-country="'+esc(country)+'"'+(countryOpen.has(country)?' open':'')+'>'
+   +'<summary><b>'+esc(country)+'</b><span class="country-count">· '+places.length+' 個</span><span class="chev" aria-hidden="true"></span></summary>'
+   +'<div class="world-cards">'+places.map(function(p){
+    return '<div class="world-item"><div>'+mapSvg([p],true,3)+'</div><b>'+esc(p.name)+'</b>'
+      +'<button type="button" data-a="view2" data-v="'+esc(p.id)+'" aria-label="重讀 '+esc(p.name)+'">重讀</button></div>';
+   }).join('')+'</div></details>';
+ });
+ h+='</section>';
  return h;
 };
 
@@ -519,7 +639,7 @@ document.addEventListener('click',function(event){
   if(!S.places.includes(v))return;
   S.lastP=v;
   save();render();scrollTo(0,0);
- }else if(a==='more2'){showN+=30;render()}
+ }
 });
 })();
 

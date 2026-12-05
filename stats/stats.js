@@ -1,5 +1,6 @@
 const bloomStats = (() => {
  const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
+ const SAVING_PER_DAY = {taxi:250, tea:80};
  const SHORT_LABELS = {taxi:'沒搭計程車', tea:'沒買手搖'};
 
  function shiftDay(date, offset) {
@@ -22,24 +23,23 @@ const bloomStats = (() => {
    /^\d{4}-\d{2}-\d{2}$/.test(key) && key <= todayKey &&
    habits.some(habit => Boolean(days[key]?.[habit.id]))
   ).sort();
-  const sleepScores = current.flatMap(day => {
-   const raw = days[day.key]?.sleep?.q;
-   const score = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN;
-   return Number.isInteger(score) && score >= 1 && score <= 5 ? [score] : [];
-  });
-  const sleepAverage = sleepScores.length
-   ? sleepScores.reduce((total, score) => total + score, 0) / sleepScores.length
-   : null;
   const completionCount = (keys, id) => keys.filter(key => Boolean(days[key]?.[id])).length;
   const first = recorded[0];
-  const comparable = Boolean(first && first <= previous[previous.length - 1]);
-  const differences = comparable ? habits.map(habit => ({
-   name:habit.n,
-   difference:completionCount(current.map(day => day.key), habit.id) - completionCount(previous, habit.id)
-  })) : [];
-  const greatest = Math.max(0, ...differences.map(habit => Math.abs(habit.difference)));
-  const changes = greatest ? differences.filter(habit => Math.abs(habit.difference) === greatest) : [];
-  return {week, first, total:recorded.length, sleepAverage, sleepCount:sleepScores.length, comparable, changes};
+  const currentKeys = current.map(day => day.key);
+  const savedTaxi = completionCount(currentKeys, 'taxi') * SAVING_PER_DAY.taxi;
+  const savedTea = completionCount(currentKeys, 'tea') * SAVING_PER_DAY.tea;
+  const enoughRecords = keys => keys.filter(key => recorded.includes(key)).length >= 2;
+  let change = null;
+  if (enoughRecords(currentKeys) && enoughRecords(previous)) {
+   for (const habit of habits) {
+    if (habit.id === "sleep") continue;
+    const difference = completionCount(currentKeys, habit.id) - completionCount(previous, habit.id);
+    if (Math.abs(difference) >= 2 && (!change || Math.abs(difference) > Math.abs(change.difference))) {
+     change = {name:SHORT_LABELS[habit.id] || habit.n, difference};
+    }
+   }
+  }
+  return {week, first, total:recorded.length, savedTaxi, savedTea, change};
  }
 
  function metric(label, value, note) {
@@ -84,19 +84,19 @@ const bloomStats = (() => {
   const firstDate = result.first
    ? result.first.replace(/^(\d{4})-(\d{2})-(\d{2})$/, (_, y, m, d) => `首次打卡　${y} 年 ${Number(m)} 月 ${Number(d)} 日`)
    : '還沒有打卡紀錄';
-  const sleep = result.sleepAverage === null ? '—' : `${result.sleepAverage.toFixed(1)} / 5`;
-  const sleepNote = result.sleepCount ? `依本週已記錄的 ${result.sleepCount} 筆平均` : '本週還沒有睡眠品質紀錄';
-  const [change, ...ties] = result.changes;
-  const changeNote = change
-   ? `比上週同期${change.difference > 0 ? '多' : '少'} ${Math.abs(change.difference)} 天${ties.length ? ` · 另 ${ties.length} 項並列` : ''}`
-   : result.comparable ? '各習慣與上週同期的完成天數相同' : '上週同期尚無可比較紀錄';
+  const money = value => 'NT$' + new Intl.NumberFormat('zh-TW').format(value);
+  const savingsNote = `沒搭計程車 ${money(result.savedTaxi)} · 沒買手搖 ${money(result.savedTea)}`;
+  const {change} = result;
+  const observation = change
+   ? '<section class="card stats-rhythm"><h3>本週觀察</h3><p class="stats-note">「'+escape(change.name)+'」打卡比上週同期'+(change.difference > 0 ? '多' : '少')+' '+Math.abs(change.difference)+' 天。</p></section>'
+   : '';
 
   return `<section class="weekly-stats">
    <h2>統計</h2>
    <p class="stats-period">本週　${shortDate(result.week[0])}–${shortDate(result.week[6])}</p>
    ${metric('累積打卡天數', `${result.total} 天`, firstDate)}
-   ${metric('本週平均睡眠品質', sleep, sleepNote)}
-   ${metric('變化最明顯', change ? escape(change.name) : '—', changeNote)}
+   ${metric('本週預估省下', money(result.savedTaxi + result.savedTea), savingsNote)}
+   ${observation}
    ${rhythm(result.week, days, habits, escape)}
    <details class="card stats-backup">
     <summary>資料備份</summary>
